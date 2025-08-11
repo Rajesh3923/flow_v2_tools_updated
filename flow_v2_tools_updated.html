@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StackMind Agent Workflow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --amadeus-blue: #00549E;
+            --background-light: #f8f9fa;
+            --text-dark: #212529;
+            --border-color: #dee2e6;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-light);
+            color: var(--text-dark);
+            overflow-x: hidden;
+        }
+
+        #viz-container {
+            height: 100vh;
+            width: 100%;
+            position: sticky;
+            top: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .flow-node {
+            position: absolute;
+            transition: all 0.5s ease-in-out;
+            opacity: 0.15;
+            transform: scale(0.9);
+            filter: grayscale(80%);
+        }
+        
+        .sub-tool-node {
+            position: absolute;
+            transition: all 0.4s ease-in-out;
+            opacity: 0;
+            transform: scale(0.8) translateY(20px);
+        }
+
+        .flow-node.active, .sub-tool-node.active {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+            filter: grayscale(0%);
+        }
+        
+        .node-card {
+            background-color: white;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        
+        .node-card.active {
+             box-shadow: 0 0 25px rgba(0, 84, 158, 0.3);
+             border-color: var(--amadeus-blue);
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 15px rgba(34, 197, 94, 0.4); }
+            50% { box-shadow: 0 0 30px rgba(34, 197, 94, 0.8); }
+        }
+
+        .pulsing {
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        .flow-line {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            transition: stroke-dashoffset 1.5s ease-in-out;
+            opacity: 0.2;
+        }
+        
+        .flow-line.hidden-line {
+            opacity: 0;
+            transition: none;
+            stroke-dashoffset: 1000;
+        }
+
+        .flow-line.active {
+            stroke-dashoffset: 0;
+            opacity: 1;
+        }
+
+        .step-content {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .text-box {
+            max-width: 450px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(5px);
+            border: 1px solid var(--border-color);
+            padding: 2rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        
+        .step-content.is-visible .text-box {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .feedback-particle {
+            position: fixed;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            z-index: 100;
+            transition: all 1.2s cubic-bezier(0.4, 0, 1, 1);
+        }
+        
+        .feedback-button.clicked {
+            animation: pop 0.3s ease-out;
+        }
+
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.4); }
+            100% { transform: scale(1); }
+        }
+        
+        .hero-bg {
+            background-color: #ffffff;
+            background-image:  radial-gradient(var(--border-color) 1px, transparent 1px), radial-gradient(var(--border-color) 1px, #ffffff 1px);
+            background-size: 40px 40px;
+            background-position: 0 0, 20px 20px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="border-b border-gray-200">
+        <div class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--amadeus-blue);"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m9.09 9.5 3.34 3.34"/><path d="m12.43 9.5 3.34 3.34"/><path d="m9.09 12.84 3.34-3.34"/><path d="m12.43 12.84 3.34-3.34"/></svg>
+                <h1 class="text-2xl font-bold text-gray-800">StackMind Workflow</h1>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="min-h-[80vh] flex items-center justify-center text-center hero-bg">
+            <div class="container mx-auto px-6 py-24">
+                <h2 class="text-5xl md:text-7xl font-extrabold text-gray-800 leading-tight">
+                    Visualizing the <br class="hidden md:block"/> <span style="color: var(--amadeus-blue);">Agentic Swarm</span>
+                </h2>
+                <p class="mt-6 text-lg text-gray-600 max-w-3xl mx-auto">
+                    An interactive journey through the StackMind workflow. See how user queries are intelligently orchestrated, processed by specialized agents, and answered with precision.
+                </p>
+                <a href="#workflow-start" class="mt-10 inline-block text-white font-semibold px-8 py-4 rounded-lg transition-transform duration-300 hover:scale-105" style="background-color: var(--amadeus-blue);">
+                    Explore the Flow
+                </a>
+            </div>
+        </section>
+
+        <!-- Scrollytelling Section -->
+        <div id="workflow-start" class="relative">
+            <div id="viz-container">
+                <div class="w-full h-full relative scale-[0.65] sm:scale-75 md:scale-90 lg:scale-100">
+                    <svg id="flow-svg" class="absolute inset-0 w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+                    
+                    <!-- Nodes -->
+                    <div id="node-teams" class="flow-node absolute top-[2%] left-[50%] -translate-x-1/2 p-4 rounded-xl node-card w-72">
+                         <div class="flex items-center space-x-3"><img src="https://upload.wikimedia.org/wikipedia/commons/c/c9/Microsoft_Office_Teams_%282018%E2%80%93present%29.svg" class="h-8 w-8"><div><p class="font-bold">StackMind on MS Teams</p><p class="text-xs text-gray-500">Personal Chat / Group Chat / Teams</p></div></div>
+                         <div class="mt-3 bg-gray-100 p-3 rounded-lg text-sm">"What is ACS? Argos? E2E?"</div>
+                    </div>
+                    <div id="node-fastapi" class="flow-node absolute top-[22%] left-[50%] -translate-x-1/2 p-4 rounded-xl node-card w-48 text-center"><img src="https://cdn.worldvectorlogo.com/logos/fastapi.svg" class="h-8 mx-auto mb-2"><p class="font-bold">FastAPI Endpoint</p></div>
+                    <div id="node-orchestrator" class="flow-node absolute top-[42%] left-[50%] -translate-x-1/2 p-4 rounded-full node-card w-48 h-48 flex flex-col justify-center items-center"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-2" style="color: var(--amadeus-blue);"><path d="M12 2a10 10 0 1 0 10 10c0-4.42-2.87-8.15-6.84-9.48"/><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M19.07 4.93a10 10 0 0 0-14.14 0"/></svg><p class="font-bold">LangGraph</p><p class="text-sm text-gray-500">Orchestrator</p></div>
+                    <div id="node-mcp" class="flow-node absolute top-[60%] left-[25%] -translate-x-1/2 p-4 rounded-xl node-card w-48 text-center"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mx-auto mb-2 text-teal-500"><path d="M20 17.54V14a8 8 0 1 0-16 0v3.54"/><path d="M12 22V14"/><path d="M4 14h16"/></svg><p class="font-bold">MCP Server</p><p class="text-sm text-gray-500">Tool Fetching</p></div>
+                    
+                    <!-- Sub-Tools -->
+                    <div id="subtool-docs" class="sub-tool-node absolute top-[78%] left-[25%] -translate-x-1/2 p-2 rounded-lg node-card w-40 text-center"><p class="font-semibold text-sm">📄 Documents</p></div>
+                    <div id="subtool-k8s" class="sub-tool-node absolute top-[42%] left-[8%] -translate-x-1/2 p-2 rounded-lg node-card w-56 flex items-center justify-center space-x-2"><img src="https://www.openshift.com/hubfs/images/logos/openshift_logo.svg" class="h-4"><p class="font-semibold text-sm">get_k8sgpt_results</p></div>
+                    <div id="subtool-health" class="sub-tool-node absolute top-[53%] left-[8%] -translate-x-1/2 p-2 rounded-lg node-card w-56 flex items-center justify-center space-x-2"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a8/Microsoft_Azure_Logo.svg" class="h-4"><p class="font-semibold text-sm">get_cluster_health</p></div>
+                    <div id="subtool-usage" class="sub-tool-node absolute top-[64%] left-[8%] -translate-x-1/2 p-2 rounded-lg node-card w-56 flex items-center justify-center space-x-2"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-500" viewBox="0 0 20 20" fill="currentColor"><path d="M2 10a8 8 0 018-8v8h8a8 8 0 11-16 0z" /><path d="M12 2.252A8.014 8.014 0 0117.748 8H12V2.252z" /></svg><p class="font-semibold text-sm">analyze_resource_usage</p></div>
+                    <div id="subtool-azure" class="sub-tool-node absolute top-[75%] left-[8%] -translate-x-1/2 p-2 rounded-lg node-card w-56 flex items-center justify-center space-x-2"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a8/Microsoft_Azure_Logo.svg" class="h-4"><p class="font-semibold text-sm">query_azure_resources</p></div>
+                    <div id="subtool-acs-docs" class="sub-tool-node absolute top-[86%] left-[8%] -translate-x-1/2 p-2 rounded-lg node-card w-56 flex items-center justify-center space-x-2"><p class="font-semibold text-sm">📄 ACS Documents</p></div>
+
+                    <!-- Agents -->
+                    <div id="node-e2e" class="flow-node absolute top-[62%] left-[50%] -translate-x-1/2 p-4 rounded-full node-card w-36 h-36 flex flex-col justify-center items-center"><p class="text-3xl font-bold text-sky-500">E</p><p class="font-semibold">E2E Agent</p></div>
+                    <div id="node-acs" class="flow-node absolute top-[82%] left-[40%] -translate-x-1/2 p-4 rounded-full node-card w-36 h-36 flex flex-col justify-center items-center"><p class="text-3xl font-bold text-rose-500">A</p><p class="font-semibold">ACS Agent</p></div>
+                    <div id="node-argos" class="flow-node absolute top-[82%] left-[60%] -translate-x-1/2 p-4 rounded-full node-card w-36 h-36 flex flex-col justify-center items-center"><p class="text-3xl font-bold text-amber-500">R</p><p class="font-semibold">Argos Agent</p></div>
+                    
+                    <!-- Final Response Path -->
+                    <div id="node-llm" class="flow-node absolute top-[42%] left-[80%] -translate-x-1/2 p-4 rounded-xl node-card w-48 text-center"><svg xmlns="http://www.w3.org/2000/svg" class="mx-auto mb-2 h-8 w-8 text-purple-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" /></svg><p class="font-bold">LLM Model</p><p class="text-sm text-gray-500">Response Construction</p></div>
+                    <div id="node-response" class="flow-node absolute top-[95%] left-[50%] -translate-x-1/2 -translate-y-1/2 p-4 rounded-xl node-card w-72">
+                         <div class="flex items-center space-x-3 mb-3"><img src="https://upload.wikimedia.org/wikipedia/commons/c/c9/Microsoft_Office_Teams_%282018%E2%80%93present%29.svg" class="h-8 w-8"><div><p class="font-bold">Final Response</p></div></div>
+                         <div class="bg-gray-100 p-3 rounded-lg text-sm space-y-2"><p><strong class="text-sky-500">E2E is...</strong></p><p><strong class="text-rose-500">ACS is...</strong></p><p><strong class="text-amber-500">Argos is...</strong></p></div>
+                         <div class="flex justify-end space-x-2 mt-3 relative"><div id="like-btn" class="feedback-button p-2 rounded-full bg-gray-200 hover:bg-green-200 transition-colors cursor-pointer">👍</div><div id="dislike-btn" class="feedback-button p-2 rounded-full bg-gray-200 hover:bg-red-200 transition-colors cursor-pointer">👎</div><div id="feedback-confirm" class="absolute right-0 -bottom-6 text-sm text-green-600 font-semibold opacity-0 transition-opacity">✔️ Sent!</div></div>
+                    </div>
+                    <div id="node-datalake" class="flow-node absolute top-[95%] left-[80%] -translate-x-1/2 -translate-y-1/2 p-4 rounded-xl node-card w-48 text-center"><svg xmlns="http://www.w3.org/2000/svg" class="mx-auto mb-2 h-8 w-8 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" /></svg><p class="font-bold">Azure Data Lake</p><p class="text-sm text-gray-500">Feedback Storage</p></div>
+                </div>
+            </div>
+            
+            <div id="steps-container" class="container mx-auto px-6">
+                <div data-step="1" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 1: Query Initiation</h4><p class="mt-2 text-gray-600">A user asks a multi-part query in StackMind. The request is sent via a FastAPI endpoint to the LangGraph Orchestrator.</p></div></div>
+                <div data-step="2" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 2: Default Agent Routing</h4><p class="mt-2 text-gray-600">The orchestrator routes the task to the default E2E Agent. The agent queries the MCP Server, which calls its "Documents" sub-tool.</p></div></div>
+                <div data-step="3" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 3: First Handoff</h4><p class="mt-2 text-gray-600">The E2E Agent hands off to the ACS Agent, which queries the MCP server. The server then invokes multiple specialized sub-tools.</p></div></div>
+                <div data-step="4" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 4: Final Handoff</h4><p class="mt-2 text-gray-600">The ACS Agent hands off to the Argos Agent, which uses the "Documents" sub-tool via the MCP server.</p></div></div>
+                <div data-step="5" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 5: Consolidation</h4><p class="mt-2 text-gray-600">The partial answers are passed back through the chain (Argos → ACS → E2E) and returned to the Orchestrator.</p></div></div>
+                <div data-step="6" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 6: Final Response Construction</h4><p class="mt-2 text-gray-600">The orchestrator sends the integrated data to a final LLM for formatting. The polished response is sent via FastAPI back to the user in StackMind.</p></div></div>
+                <div data-step="7" class="step-content"><div class="text-box"><h4 class="font-bold text-xl" style="color: var(--amadeus-blue);">Step 7: Feedback Loop</h4><p class="mt-2 text-gray-600">The user can provide feedback. Clicking like/dislike sends the response data to Azure Data Lake for storage and future analysis, completing the loop.</p></div></div>
+                <div class="h-[100vh]"></div> <!-- Spacer for bottom margin -->
+            </div>
+        </div>
+    </main>
+    
+    <section class="py-24 bg-gray-8000 text-center">
+        <!-- <h2 class="text-4xl md:text-6xl font-bold text-white tracking-wider" style="text-shadow: 0 0 20px rgba(255,255,255,0.3);">
+            StackMind: A Multi-Agent Chatbot
+        </h2> -->
+    </section>
+
+    <!-- <footer class="bg-gray-100 py-8 border-t border-gray-200">
+        <div class="container mx-auto px-6 text-center text-gray-500">
+            <p>&copy; 2024 StackMind. A demonstration of agentic workflows.</p>
+        </div>
+    </footer> -->
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const svg = document.getElementById('flow-svg');
+            const nodes = {
+                teams: document.getElementById('node-teams'),
+                fastapi: document.getElementById('node-fastapi'),
+                orchestrator: document.getElementById('node-orchestrator'),
+                mcp: document.getElementById('node-mcp'),
+                e2e: document.getElementById('node-e2e'),
+                acs: document.getElementById('node-acs'),
+                argos: document.getElementById('node-argos'),
+                llm: document.getElementById('node-llm'),
+                response: document.getElementById('node-response'),
+                datalake: document.getElementById('node-datalake'),
+                docs: document.getElementById('subtool-docs'),
+                k8s: document.getElementById('subtool-k8s'),
+                health: document.getElementById('subtool-health'),
+                usage: document.getElementById('subtool-usage'),
+                azure: document.getElementById('subtool-azure'),
+                'acs-docs': document.getElementById('subtool-acs-docs'),
+            };
+            const subTools = ['docs', 'k8s', 'health', 'usage', 'azure', 'acs-docs'];
+
+            let lines = {};
+
+            function getCenter(el) {
+                const parentRect = document.getElementById('viz-container').getBoundingClientRect();
+                const rect = el.getBoundingClientRect();
+                return {
+                    x: rect.left - parentRect.left + rect.width / 2,
+                    y: rect.top - parentRect.top + rect.height / 2
+                };
+            }
+
+            function createLine(from, to, id, color = 'var(--amadeus-blue)', strokeWidth = 3, curveFactor = 0.3) {
+                const fromCenter = getCenter(nodes[from]);
+                const toCenter = getCenter(nodes[to]);
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                line.setAttribute('id', `line-${id}`);
+                line.setAttribute('class', 'flow-line');
+                
+                const midX = (fromCenter.x + toCenter.x) / 2;
+                const midY = (fromCenter.y + toCenter.y) / 2;
+                let controlX = midX + (toCenter.y - fromCenter.y) * curveFactor;
+                let controlY = midY - (toCenter.x - fromCenter.x) * curveFactor;
+
+                line.setAttribute('d', `M${fromCenter.x},${fromCenter.y} Q${controlX},${controlY} ${toCenter.x},${toCenter.y}`);
+                line.setAttribute('stroke', color);
+                line.setAttribute('stroke-width', strokeWidth);
+                line.setAttribute('stroke-linecap', 'round');
+                svg.appendChild(line);
+                return line;
+            }
+            
+            function drawLines() {
+                svg.innerHTML = '';
+                lines = {
+                    '1': createLine('teams', 'fastapi', '1'),
+                    '2': createLine('fastapi', 'orchestrator', '2'),
+                    '3': createLine('orchestrator', 'e2e', '3'),
+                    '4': createLine('e2e', 'mcp', '4', 'rgba(34, 197, 94, 0.8)', 2.5),
+                    '5': createLine('e2e', 'acs', '5'),
+                    '6': createLine('acs', 'mcp', '6', 'rgba(34, 197, 94, 0.8)', 2.5),
+                    '7': createLine('acs', 'argos', '7'),
+                    '8': createLine('argos', 'mcp', '8', 'rgba(34, 197, 94, 0.8)', 2.5),
+                    '9': createLine('argos', 'acs', '9', 'rgba(234, 179, 8, 0.6)', 2, -0.2),
+                    '10': createLine('acs', 'e2e', '10', 'rgba(234, 179, 8, 0.6)', 2, -0.2),
+                    '11': createLine('e2e', 'orchestrator', '11', 'rgba(234, 179, 8, 0.6)', 2, 0.2),
+                    '12': createLine('orchestrator', 'llm', '12'),
+                    '13': createLine('llm', 'fastapi', '13', 'var(--amadeus-blue)', 3, 0.5),
+                    '14': createLine('fastapi', 'response', '14'),
+                    '15': createLine('response', 'datalake', '15', 'rgba(0, 123, 255, 0.6)', 2.5),
+                    // Sub-tool lines
+                    'mcp-docs': createLine('mcp', 'docs', 'mcp-docs', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                    'mcp-k8s': createLine('mcp', 'k8s', 'mcp-k8s', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                    'mcp-health': createLine('mcp', 'health', 'mcp-health', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                    'mcp-usage': createLine('mcp', 'usage', 'mcp-usage', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                    'mcp-azure': createLine('mcp', 'azure', 'mcp-azure', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                    'mcp-acs-docs': createLine('mcp', 'acs-docs', 'mcp-acs-docs', 'rgba(107, 114, 128, 0.6)', 2, -0.1),
+                };
+                // Hide the feedback line initially
+                lines['15'].classList.add('hidden-line');
+            }
+
+            const animationMap = {
+                '1': { nodes: ['teams', 'fastapi', 'orchestrator'], lines: ['1', '2'], pulse: [], subTools: [] },
+                '2': { nodes: ['e2e', 'mcp'], lines: ['3', '4'], pulse: ['mcp'], subTools: ['docs'] },
+                '3': { nodes: ['acs', 'mcp'], lines: ['5', '6'], pulse: ['mcp'], subTools: ['k8s', 'health', 'usage', 'azure', 'acs-docs'] },
+                '4': { nodes: ['argos', 'mcp'], lines: ['7', '8'], pulse: ['mcp'], subTools: ['docs'] },
+                '5': { nodes: ['e2e', 'acs', 'argos', 'orchestrator'], lines: ['9', '10', '11'], pulse: [], subTools: [] },
+                '6': { nodes: ['llm', 'fastapi', 'response'], lines: ['12', '13', '14'], pulse: [], subTools: [] },
+                '7': { nodes: ['response', 'datalake'], lines: [], pulse: [], subTools: [] }
+            };
+
+            const stepElements = document.querySelectorAll('.step-content');
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    const step = entry.target.dataset.step;
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('is-visible');
+                        
+                        Object.values(nodes).forEach(n => {
+                            n.classList.remove('active', 'pulsing');
+                            n.querySelector('.node-card')?.classList.remove('active');
+                        });
+                        Object.values(lines).forEach(l => l.classList.remove('active'));
+                        subTools.forEach(st => {
+                            nodes[st].classList.remove('active');
+                            lines[`mcp-${st}`]?.classList.remove('active');
+                        });
+
+
+                        const activeElements = animationMap[step];
+                        activeElements.nodes.forEach(nodeId => {
+                            nodes[nodeId].classList.add('active');
+                            nodes[nodeId].querySelector('.node-card')?.classList.add('active');
+                        });
+                        activeElements.lines.forEach(lineId => lines[lineId]?.classList.add('active'));
+                        activeElements.pulse.forEach(nodeId => nodes[nodeId].classList.add('pulsing'));
+                        activeElements.subTools.forEach(subToolId => {
+                            nodes[subToolId].classList.add('active');
+                            lines[`mcp-${subToolId}`]?.classList.add('active');
+                        });
+
+                    } else {
+                         entry.target.classList.remove('is-visible');
+                    }
+                });
+            }, { threshold: 0.6 });
+
+            stepElements.forEach(el => observer.observe(el));
+
+            // Feedback animation
+            let feedbackTimeout;
+            function handleFeedback(event) {
+                const button = event.currentTarget;
+                if (button.classList.contains('disabled')) return;
+
+                button.classList.add('clicked', 'disabled');
+                button.parentElement.querySelectorAll('.feedback-button').forEach(b => b.classList.add('disabled'));
+
+                const feedbackLine = document.getElementById('line-15');
+                if (feedbackLine) {
+                    feedbackLine.classList.remove('hidden-line');
+                    setTimeout(() => feedbackLine.classList.add('active'), 50);
+                }
+
+                const isLike = button.id === 'like-btn';
+                const particleColor = isLike ? 'bg-green-400' : 'bg-red-400';
+                const startRect = button.getBoundingClientRect();
+                const dataLakeNode = nodes.datalake;
+                const endRect = dataLakeNode.getBoundingClientRect();
+                const confirmMsg = document.getElementById('feedback-confirm');
+
+                for (let i = 0; i < 5; i++) {
+                    const particle = document.createElement('div');
+                    particle.className = `feedback-particle ${particleColor}`;
+                    document.body.appendChild(particle);
+
+                    const startX = startRect.left + startRect.width / 2;
+                    const startY = startRect.top + startRect.height / 2;
+                    
+                    particle.style.left = `${startX}px`;
+                    particle.style.top = `${startY}px`;
+                    
+                    const endX = endRect.left + endRect.width / 2 + (Math.random() - 0.5) * 50;
+                    const endY = endRect.top + endRect.height / 2 + (Math.random() - 0.5) * 50;
+
+                    setTimeout(() => {
+                        particle.style.left = `${endX}px`;
+                        particle.style.top = `${endY}px`;
+                        particle.style.transform = 'scale(0)';
+                        particle.style.opacity = '0';
+                    }, 50);
+
+                    setTimeout(() => {
+                        if (document.body.contains(particle)) {
+                           document.body.removeChild(particle);
+                        }
+                    }, 1250);
+                }
+                
+                dataLakeNode.classList.add('active', 'pulsing');
+                dataLakeNode.querySelector('.node-card')?.classList.add('active');
+                
+                confirmMsg.style.opacity = '1';
+
+                clearTimeout(feedbackTimeout);
+                feedbackTimeout = setTimeout(() => {
+                    dataLakeNode.classList.remove('pulsing');
+                    confirmMsg.style.opacity = '0';
+                }, 2500);
+            }
+
+            document.getElementById('like-btn').addEventListener('click', handleFeedback);
+            document.getElementById('dislike-btn').addEventListener('click', handleFeedback);
+            
+            drawLines();
+            window.addEventListener('resize', drawLines);
+        });
+    </script>
+</body>
+</html>
